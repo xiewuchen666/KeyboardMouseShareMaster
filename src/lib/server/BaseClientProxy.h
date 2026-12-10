@@ -11,7 +11,8 @@
 
 namespace deskflow {
 class IStream;
-}
+class FileClipboardChannel;
+} // namespace deskflow
 
 //! Generic proxy for client or primary
 class BaseClientProxy : public IClient
@@ -82,6 +83,10 @@ public:
   virtual void secureInputNotification(const std::string &app) const = 0;
   std::string getName() const override;
   virtual deskflow::IStream *getStream() const = 0;
+  virtual deskflow::FileClipboardChannel *fileClipboard()
+  {
+    return nullptr;
+  }
 
 private:
   std::string m_name;

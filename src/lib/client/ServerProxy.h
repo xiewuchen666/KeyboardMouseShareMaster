@@ -19,7 +19,8 @@ class EventQueueTimer;
 class IClipboard;
 namespace deskflow {
 class IStream;
-}
+class FileClipboardChannel;
+} // namespace deskflow
 class IEventQueue;
 
 //! Proxy for server implementing protocol version 1.6
@@ -50,6 +51,10 @@ public:
   void onInfoChanged();
   bool onGrabClipboard(ClipboardID);
   void onClipboardChanged(ClipboardID, const IClipboard *);
+  virtual deskflow::FileClipboardChannel *fileClipboard()
+  {
+    return nullptr;
+  }
 
   //@}
 

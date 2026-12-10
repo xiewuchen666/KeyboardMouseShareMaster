@@ -27,8 +27,10 @@
 #endif
 
 class QAction;
+class QLabel;
 class QMenu;
 class QLocalServer;
+class QProgressBar;
 
 class DeskflowApplication;
 class LogDock;
@@ -127,6 +129,7 @@ private:
   void handleConnectionRefused(deskflow::core::ConnectionRefusal reason);
   void handlePeerFingerprint(const QString &fingerprint);
   void handleMissingKeyboardLayouts(const QString &layouts);
+  void updateFilePasteStatus(const QString &status);
   void closeEvent(QCloseEvent *event) override;
   bool maybeHideToTray();
   void secureSocket(bool secureSocket);
@@ -191,6 +194,10 @@ private:
 
   LogDock *m_logDock;
   StatusBar *m_statusBar = nullptr;
+  QWidget *m_filePasteNotice = nullptr;
+  QLabel *m_filePasteLabel = nullptr;
+  QProgressBar *m_filePasteBar = nullptr;
+  QTimer m_filePasteNoticeTimeout;
 
   // Window Menu
   QMenu *m_menuFile = nullptr;

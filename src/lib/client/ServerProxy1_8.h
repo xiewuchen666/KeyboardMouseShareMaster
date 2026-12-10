@@ -7,6 +7,7 @@
 #pragma once
 
 #include "client/ServerProxy1_7.h"
+#include "deskflow/FileClipboardChannel.h"
 #include "deskflow/KeyboardLayoutManager.h"
 
 #include <string>
@@ -16,8 +17,12 @@
 class ServerProxy1_8 : public ServerProxy1_7
 {
 public:
-  ServerProxy1_8(Client *client, deskflow::IStream *stream, IEventQueue *events);
+  ServerProxy1_8(Client *client, deskflow::IStream *stream, IEventQueue *events, bool fileClipboard = false);
   ~ServerProxy1_8() override = default;
+  deskflow::FileClipboardChannel *fileClipboard() override
+  {
+    return m_fileClipboard.get();
+  }
 
 protected:
   ConnectionResult parseHandshakeMessage(const uint8_t *code) override;
@@ -30,4 +35,5 @@ private:
   std::string m_serverLayout;
   bool m_isUserNotifiedAboutLayoutSyncError = false;
   deskflow::KeyboardLayoutManager m_layoutManager;
+  std::unique_ptr<deskflow::FileClipboardChannel> m_fileClipboard;
 };

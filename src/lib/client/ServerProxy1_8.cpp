@@ -16,9 +16,12 @@
 
 #include <QString>
 
-ServerProxy1_8::ServerProxy1_8(Client *client, deskflow::IStream *stream, IEventQueue *events)
+ServerProxy1_8::ServerProxy1_8(Client *client, deskflow::IStream *stream, IEventQueue *events, bool fileClipboard)
     : ServerProxy1_7(client, stream, events)
 {
+  if (fileClipboard) {
+    m_fileClipboard = std::make_unique<deskflow::FileClipboardChannel>(stream, events, false);
+  }
 }
 
 ServerProxy::ConnectionResult ServerProxy1_8::parseHandshakeMessage(const uint8_t *code)
@@ -34,6 +37,9 @@ ServerProxy::ConnectionResult ServerProxy1_8::parseHandshakeMessage(const uint8_
 
 ServerProxy::ConnectionResult ServerProxy1_8::parseMessage(const uint8_t *code)
 {
+  if (m_fileClipboard && memcmp(code, deskflow::kFileClipboardMessage, 4) == 0) {
+    return m_fileClipboard->readMessage() ? ConnectionResult::Okay : ConnectionResult::Disconnect;
+  }
   auto result = ConnectionResult::Okay;
   if (memcmp(code, kMsgDKeyDown, 4) == 0) {
     uint16_t id = 0;

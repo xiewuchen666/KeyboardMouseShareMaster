@@ -388,12 +388,18 @@ void ArchMultithreadWindows::setPriorityOfThread(ArchThread thread, int n)
 
 void ArchMultithreadWindows::testCancelThread()
 {
-  // find current thread
   std::scoped_lock lock{m_threadMutex};
-  ArchThreadImpl *thread = findNoRefOrInsert(GetCurrentThreadId());
+  auto *thread = findNoRefOrInsert(GetCurrentThreadId());
+  if (WaitForSingleObject(thread->m_cancel, 0) != WAIT_OBJECT_0) {
+    return;
+  }
 
-  // test cancel on thread
-  testCancelThreadImpl(thread);
+  const bool cancel = !thread->m_cancelling;
+  thread->m_cancelling = true;
+  ResetEvent(thread->m_cancel);
+  if (cancel) {
+    throw ThreadCancelException();
+  }
 }
 
 bool ArchMultithreadWindows::wait(ArchThread target, double timeout)
@@ -443,8 +449,8 @@ bool ArchMultithreadWindows::wait(ArchThread target, double timeout)
     return true;
 
   case WAIT_OBJECT_0 + 1:
-    // this thread was cancelled.  does not return.
-    testCancelThreadImpl(self);
+    testCancelThread();
+    return false;
 
   default:
     // timeout or error
@@ -556,28 +562,6 @@ void ArchMultithreadWindows::refThread(ArchThreadImpl *thread)
   assert(thread != nullptr);
   assert(findNoRef(thread->m_id) != nullptr);
   ++thread->m_refCount;
-}
-
-void ArchMultithreadWindows::testCancelThreadImpl(ArchThreadImpl *thread)
-{
-  assert(thread != nullptr);
-
-  // poll cancel event.  return if not set.
-  const DWORD result = WaitForSingleObject(thread->m_cancel, 0);
-  if (result != WAIT_OBJECT_0) {
-    return;
-  }
-
-  // update cancel state
-  std::scoped_lock lock{m_threadMutex};
-  bool cancel = !thread->m_cancelling;
-  thread->m_cancelling = true;
-  ResetEvent(thread->m_cancel);
-
-  // unwind thread's stack if cancelling
-  if (cancel) {
-    throw ThreadCancelException();
-  }
 }
 
 unsigned int __stdcall ArchMultithreadWindows::threadFunc(void *vrep)

@@ -14,6 +14,7 @@
 #include "common/Constants.h"
 #include "common/ExitCodes.h"
 #include "deskflow/ClientApp.h"
+#include "deskflow/FileClipboardDesktop.h"
 #include "deskflow/ServerApp.h"
 #include "deskflow/ipc/CoreIpcServer.h"
 
@@ -24,10 +25,13 @@
 #endif
 
 #include <QApplication>
+#include <QEventLoop>
 #include <QFileInfo>
 #include <QSharedMemory>
 #include <QTextStream>
 #include <QThread>
+
+#include <string_view>
 
 void qtMessageHandler(QtMsgType type, const QMessageLogContext &context, const QString &message)
 {
@@ -72,6 +76,9 @@ App *createApp(const CoreArgParser &parser, EventQueue &events, const QString &p
 int main(int argc, char **argv)
 {
 #if defined(Q_OS_WIN)
+  if (argc == 2 && std::string_view(argv[1]) == "--clipboard-file-paths") {
+    return deskflow::FileClipboardDesktop::writeWindowsClipboardPaths();
+  }
   ArchMiscWindows::setInstanceWin32(GetModuleHandle(nullptr));
 #endif
 
@@ -126,6 +133,9 @@ int main(int argc, char **argv)
 #endif
 
   EventQueue events;
+#if defined(Q_OS_MACOS) || defined(Q_OS_WIN)
+  deskflow::FileClipboardDesktop fileClipboard(&app);
+#endif
   const auto processName = QFileInfo(argv[0]).fileName();
 
   App *coreApp = createApp(parser, events, processName);
@@ -141,6 +151,16 @@ int main(int argc, char **argv)
   coreApp->run(coreThread);
 
   int exitCode = QApplication::exec();
+#if defined(Q_OS_MACOS)
+  // A system-initiated quit can end the Qt loop before the core stops.
+  // Keep servicing its main-queue input-source calls through teardown.
+  QEventLoop shutdownLoop;
+  QObject::connect(&coreThread, &QThread::finished, &shutdownLoop, &QEventLoop::quit, Qt::QueuedConnection);
+  if (coreThread.isRunning()) {
+    coreApp->quit();
+    shutdownLoop.exec();
+  }
+#endif
   coreThread.wait();
 
   if (exitCode == s_exitSuccess) {

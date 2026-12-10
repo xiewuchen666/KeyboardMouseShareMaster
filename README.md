@@ -6,15 +6,10 @@
 
 ## 下载
 
-当前 Windows x64 稳定版：**v1.26.0.487**
+Windows x64 和 macOS 通用版安装包见 [GitHub 最新发布](https://github.com/xiewuchen666/KeyboardMouseShareMaster/releases/latest)。
 
-- [下载键鼠共享大师 v1.26.0.487](https://github.com/xiewuchen666/KeyboardMouseShareMaster/releases/tag/v1.26.0.487)
-
-普通用户直接下载并运行上面的 EXE 即可。安装器会自动检测并补齐所需的 Microsoft Visual C++ x64 Runtime。
-
-macOS 通用版 **v1.26.0.487**（macOS 14 及以上，Apple Silicon 和 Intel）
-
-- [下载键鼠共享大师 macOS DMG](https://github.com/xiewuchen666/KeyboardMouseShareMaster/releases/download/macos-v1.26.0.487/keyboard-mouse-share-master-1.26.0.487-macos-universal.dmg)
+- Windows x64 下载 `KeyboardMouseShareMaster-Setup-…-x64.exe`。安装器会自动检测并补齐 Microsoft Visual C++ x64 Runtime。
+- macOS 14 及以上下载 `…-macos-universal.dmg`，适用于 Apple Silicon 和 Intel。
 
 ## 快速使用（这是教程，必读！）
 特别注意：设备需要处于同一个局域网！
@@ -61,6 +56,14 @@ Windows x64 **v1.26.0.487** 已完成实机双机验证。
 
 macOS 版可从源码构建为独立 DMG，支持在同一局域网内与现有 Windows 版搭配使用。两端均可选择服务器或客户端。Mac 使用原生菜单栏图标，关闭主窗口后可从菜单栏重新打开。
 
+## 跨设备粘贴文件
+
+两端均需运行支持此功能的版本，并启用剪贴板共享和双向 TLS 信任。在 Finder 或资源管理器里复制文件，跨屏到另一台电脑，打开目标文件夹。Mac 按 `⌘V`，Windows 按 `Ctrl+V`。跨屏时文件内容传输量为 0 字节，按下粘贴键后才开始传输。
+
+从 v1.26.1.6 起，文件分块并行传输，粘贴端显示传输进度。
+
+单次最多 64 个普通文件，总大小受服务器的剪贴板上限限制，默认 3 MiB，文件传输上限为 1024 MiB。
+
 ## macOS 安装与配对
 
 1. 打开 DMG，将「键鼠共享大师」拖入「应用程序」，然后从那里打开。
@@ -75,7 +78,7 @@ macOS 版可从源码构建为独立 DMG，支持在同一局域网内与现有 
 
 ## macOS 构建
 
-准备 Xcode Command Line Tools、CMake 3.24+、Ninja、Qt 和 OpenSSL 3.x。Qt 需要包含 Qt Base、Qt Tools、Qt Declarative、Qt Translations、Qt SVG 和 `macdeployqt`。下面以 Qt 6.11.2 和 macOS 14 为构建目标。
+准备 Xcode Command Line Tools、CMake 3.24+、Ninja、Qt 和 OpenSSL 3.x。Qt 需要包含 Qt Base、Qt Tools、Qt Declarative、Qt Translations、Qt SVG 和 `macdeployqt`。下面以 Qt 6.11.3 和 macOS 14 为构建目标。
 
 ```bash
 cmake -S . -B build-macos -G Ninja \

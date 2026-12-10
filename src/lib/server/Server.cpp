@@ -12,6 +12,7 @@
 #include "base/Log.h"
 #include "deskflow/AppUtil.h"
 #include "deskflow/DeskflowException.h"
+#include "deskflow/FileClipboardChannel.h"
 #include "deskflow/IPlatformScreen.h"
 #include "deskflow/OptionTypes.h"
 #include "deskflow/PacketStreamFilter.h"
@@ -272,6 +273,9 @@ void Server::adoptClient(BaseClientProxy *client)
 
   // send configuration options to client
   sendOptions(client);
+  if (auto *files = client->fileClipboard()) {
+    files->announce();
+  }
 
   // activate screen saver on new client if active on the primary screen
   if (m_activeSaver != nullptr) {
@@ -453,6 +457,7 @@ void Server::switchScreen(BaseClientProxy *dst, int32_t x, int32_t y, bool forSc
   // since that's a waste of time we skip that and just warp the
   // mouse.
   if (m_active != dst) {
+    const auto *source = m_active;
     // leave active screen
     if (!m_active->leave()) {
       // cannot leave screen
@@ -492,7 +497,15 @@ void Server::switchScreen(BaseClientProxy *dst, int32_t x, int32_t y, bool forSc
     // enter new screen
     m_active->enter(x, y, m_seqNum, m_primaryClient->getToggleMask(), forScreensaver);
 
-    if (m_enableClipboard) {
+    const bool shareFiles = m_enableClipboard && m_maximumClipboardSize != 0;
+    for (const auto &[name, client] : m_clients) {
+      if (auto *files = client->fileClipboard()) {
+        files->setReceiving(shareFiles && client == source && dst == m_primaryClient);
+      }
+    }
+    auto *files = dst->fileClipboard();
+    const bool fileOffer = shareFiles && source == m_primaryClient && files && files->sendOffer();
+    if (m_enableClipboard && !fileOffer) {
       // send the clipboard data to new active screen
       for (ClipboardID id = 0; id < kClipboardEnd; ++id) {
         // Hackity hackity hack
@@ -1049,6 +1062,9 @@ void Server::stopRelativeMoves()
 
 void Server::sendOptions(BaseClientProxy *client) const
 {
+  if (auto *files = client->fileClipboard()) {
+    files->setLimitBytes(m_enableClipboard ? m_maximumClipboardSize * 1024ULL : 0);
+  }
   OptionsList optionsList;
 
   // look up options for client

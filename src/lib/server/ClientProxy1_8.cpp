@@ -10,12 +10,25 @@
 
 #include "ClientProxy1_8.h"
 
+#include <cstring>
+
 ClientProxy1_8::ClientProxy1_8(
-    const std::string &name, deskflow::IStream *adoptedStream, Server *server, IEventQueue *events
+    const std::string &name, deskflow::IStream *adoptedStream, Server *server, IEventQueue *events, bool fileClipboard
 )
     : ClientProxy1_7(name, adoptedStream, server, events)
 {
+  if (fileClipboard) {
+    m_fileClipboard = std::make_unique<deskflow::FileClipboardChannel>(adoptedStream, events, true);
+  }
   synchronizeLanguages();
+}
+
+bool ClientProxy1_8::parseMessage(const uint8_t *code)
+{
+  if (m_fileClipboard && std::memcmp(code, deskflow::kFileClipboardMessage, 4) == 0) {
+    return m_fileClipboard->readMessage();
+  }
+  return ClientProxy1_7::parseMessage(code);
 }
 
 void ClientProxy1_8::synchronizeLanguages() const

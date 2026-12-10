@@ -172,6 +172,9 @@ void Client::refuseConnection(deskflow::core::ConnectionRefusal reason, const ch
 void Client::handshakeComplete()
 {
   m_ready = true;
+  if (auto *files = m_server ? m_server->fileClipboard() : nullptr) {
+    files->announce();
+  }
   m_screen->enable();
   if (m_relativeMouseMoves && !m_hasRelativeRestorePosition) {
     saveRelativeRestorePosition();
@@ -222,6 +225,9 @@ void Client::getCursorPos(int32_t &x, int32_t &y) const
 void Client::enter(int32_t xAbs, int32_t yAbs, uint32_t, KeyModifierMask mask, bool)
 {
   m_active = true;
+  if (auto *files = m_server ? m_server->fileClipboard() : nullptr) {
+    files->setReceiving(m_enableClipboard);
+  }
   if (m_relativeMouseMoves && m_hasRelativeRestorePosition) {
     xAbs = m_relativeRestoreX;
     yAbs = m_relativeRestoreY;
@@ -240,7 +246,13 @@ bool Client::leave()
 
   m_screen->leave();
 
-  if (m_enableClipboard) {
+  bool fileOffer = false;
+  if (auto *files = m_server ? m_server->fileClipboard() : nullptr) {
+    files->setReceiving(false);
+    fileOffer = m_enableClipboard && files->sendOffer();
+  }
+
+  if (m_enableClipboard && !fileOffer) {
     // send clipboards that we own and that have changed
     for (ClipboardID id = 0; id < kClipboardEnd; ++id) {
       if (m_ownClipboard[id]) {
@@ -359,6 +371,9 @@ void Client::setOptions(const OptionsList &options)
   if (m_enableClipboard && !m_maximumClipboardSize) {
     m_enableClipboard = false;
     LOG_INFO("clipboard sharing is disabled because the server set the maximum clipboard size to 0");
+  }
+  if (auto *files = m_server ? m_server->fileClipboard() : nullptr) {
+    files->setLimitBytes(m_enableClipboard ? m_maximumClipboardSize * 1024ULL : 0);
   }
 
   m_screen->setOptions(options);
@@ -485,6 +500,9 @@ bool Client::setupScreen(int16_t protocolMinor)
     break;
   case 8:
     m_server = new ServerProxy1_8(this, m_stream, m_events);
+    break;
+  case 9:
+    m_server = new ServerProxy1_8(this, m_stream, m_events, true);
     break;
   default:
     break;

@@ -325,6 +325,34 @@ Do you want to connect to the server?
 <context>
     <name>MainWindow</name>
     <message>
+        <source>File paste</source>
+        <translation>文件粘贴</translation>
+    </message>
+    <message>
+        <source>Waiting for the other computer…</source>
+        <translation>正在等待另一台电脑响应…</translation>
+    </message>
+    <message>
+        <source>Receiving %1 of %2</source>
+        <translation>正在接收 %1 / %2</translation>
+    </message>
+    <message>
+        <source>Received. The file manager is handling the paste.</source>
+        <translation>接收完成，已交给文件管理器粘贴。</translation>
+    </message>
+    <message>
+        <source>The destination window changed. The files were not pasted.</source>
+        <translation>粘贴窗口已切换，文件未粘贴。</translation>
+    </message>
+    <message>
+        <source>File paste cancelled.</source>
+        <translation>文件粘贴已取消。</translation>
+    </message>
+    <message>
+        <source>File paste failed. Copy the files and try again.</source>
+        <translation>文件粘贴失败，请重新复制后再试。</translation>
+    </message>
+    <message>
         <source>Device Control and Data Access</source>
         <translation>设备控制和数据访问</translation>
     </message>

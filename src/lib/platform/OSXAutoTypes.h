@@ -6,12 +6,24 @@
 #pragma once
 
 #include <Carbon/Carbon.h>
+#include <dispatch/dispatch.h>
 #include <memory>
-#include <mutex>
+#include <pthread.h>
 
 using CFDeallocator = decltype(&CFRelease);
 using AutoCFArray = std::unique_ptr<const __CFArray, CFDeallocator>;
+using AutoCFData = std::unique_ptr<const __CFData, CFDeallocator>;
 using AutoCFDictionary = std::unique_ptr<const __CFDictionary, CFDeallocator>;
 using AutoTISInputSourceRef = std::unique_ptr<__TISInputSource, CFDeallocator>;
 
-inline std::mutex g_tisMutex;
+// HIToolbox may refresh the input-source list even when reading a property.
+// That refresh requires the main queue.
+template <typename Function> void withMacInputSources(Function function)
+{
+  if (pthread_main_np()) {
+    function();
+    return;
+  }
+
+  dispatch_sync_f(dispatch_get_main_queue(), &function, [](void *context) { (*static_cast<Function *>(context))(); });
+}

@@ -94,7 +94,6 @@ private:
   void erase(ArchThreadImpl *thread);
 
   void refThread(ArchThreadImpl *rep);
-  void testCancelThreadImpl(ArchThreadImpl *rep);
 
   void doThreadFunc(ArchThread thread);
   static unsigned int __stdcall threadFunc(void *vrep);

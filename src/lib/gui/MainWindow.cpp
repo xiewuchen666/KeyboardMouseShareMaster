@@ -34,20 +34,26 @@
 
 #include <QCheckBox>
 #include <QCloseEvent>
+#include <QCursor>
 #include <QDesktopServices>
 #include <QFileDialog>
+#include <QFrame>
+#include <QLabel>
 #include <QLocalServer>
 #include <QLocalSocket>
+#include <QLocale>
 #include <QMenu>
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QNetworkAccessManager>
 #include <QNetworkInterface>
+#include <QProgressBar>
 #include <QPushButton>
 #include <QRegularExpression>
 #include <QRegularExpressionValidator>
 #include <QScreen>
 #include <QScrollBar>
+#include <QVBoxLayout>
 
 #include <memory>
 
@@ -280,6 +286,7 @@ void MainWindow::connectSlots()
   connect(&m_coreProcess, &CoreProcess::retryIn, this, &MainWindow::updateTimeoutDelay);
   connect(&m_coreProcess, &CoreProcess::peerFingerprint, this, &MainWindow::handlePeerFingerprint);
   connect(&m_coreProcess, &CoreProcess::missingKeyboardLayouts, this, &MainWindow::handleMissingKeyboardLayouts);
+  connect(&m_coreProcess, &CoreProcess::fileClipboardProgress, this, &MainWindow::updateFilePasteStatus);
 
   if (Settings::value(Settings::Gui::AutoStartCore).toBool()) {
     connect(ui->btnToggleCore, &QPushButton::clicked, m_actionStopCore, &QAction::trigger, Qt::UniqueConnection);
@@ -314,6 +321,83 @@ void MainWindow::connectSlots()
 
   connect(m_networkMonitor, &NetworkMonitor::ipAddressesChanged, this, &MainWindow::updateIpLabel);
   connect(m_deviceDiscovery, &DeviceDiscovery::serverDiscovered, this, &MainWindow::handleDiscoveredServer);
+}
+
+void MainWindow::updateFilePasteStatus(const QString &status)
+{
+  QString text;
+  bool transferring = false;
+  int percent = -1;
+  if (status == QStringLiteral("waiting")) {
+    text = tr("Waiting for the other computer…");
+    transferring = true;
+  } else if (status == QStringLiteral("handedOff")) {
+    text = tr("Received. The file manager is handling the paste.");
+  } else if (status == QStringLiteral("targetChanged")) {
+    text = tr("The destination window changed. The files were not pasted.");
+  } else if (status == QStringLiteral("cancelled")) {
+    text = tr("File paste cancelled.");
+  } else if (status == QStringLiteral("failed")) {
+    text = tr("File paste failed. Copy the files and try again.");
+  } else {
+    const auto parts = status.split(u' ');
+    bool receivedOk = false, totalOk = false;
+    const auto received = parts.value(0).toLongLong(&receivedOk);
+    const auto total = parts.value(1).toLongLong(&totalOk);
+    if (parts.size() != 2 || !receivedOk || !totalOk || received < 0 || total < received ||
+        total > 1024LL * 1024 * 1024) {
+      return;
+    }
+    const QLocale locale;
+    text = tr("Receiving %1 of %2").arg(locale.formattedDataSize(received, 1), locale.formattedDataSize(total, 1));
+    percent = total ? static_cast<int>(received * 100 / total) : 100;
+    transferring = true;
+  }
+
+  if (!m_filePasteNotice) {
+    auto *notice = new QFrame(
+        this, Qt::ToolTip | Qt::FramelessWindowHint | Qt::WindowDoesNotAcceptFocus | Qt::WindowTransparentForInput
+    );
+    notice->setAttribute(Qt::WA_ShowWithoutActivating);
+    notice->setAutoFillBackground(true);
+    notice->setFrameShape(QFrame::StyledPanel);
+    auto *layout = new QVBoxLayout(notice);
+    layout->setContentsMargins(16, 13, 16, 13);
+    auto *title = new QLabel(tr("File paste"), notice);
+    auto titleFont = title->font();
+    titleFont.setBold(true);
+    title->setFont(titleFont);
+    m_filePasteLabel = new QLabel(notice);
+    m_filePasteLabel->setWordWrap(true);
+    m_filePasteBar = new QProgressBar(notice);
+    m_filePasteBar->setTextVisible(false);
+    layout->addWidget(title);
+    layout->addWidget(m_filePasteLabel);
+    layout->addWidget(m_filePasteBar);
+    notice->setFixedWidth(320);
+    m_filePasteNotice = notice;
+    m_filePasteNoticeTimeout.setSingleShot(true);
+    connect(&m_filePasteNoticeTimeout, &QTimer::timeout, this, [this] { m_filePasteNotice->hide(); });
+  }
+  m_filePasteLabel->setText(text);
+  m_filePasteBar->setVisible(transferring);
+  m_filePasteBar->setRange(0, percent < 0 ? 0 : 100);
+  m_filePasteBar->setValue(percent);
+  m_filePasteNotice->adjustSize();
+  if (!m_filePasteNotice->isVisible()) {
+    auto *screen = QGuiApplication::screenAt(QCursor::pos());
+    if (!screen) {
+      screen = QGuiApplication::primaryScreen();
+    }
+    if (screen) {
+      m_filePasteNotice->move(
+          screen->availableGeometry().bottomRight() -
+          QPoint(m_filePasteNotice->width() + 20, m_filePasteNotice->height() + 20)
+      );
+    }
+  }
+  m_filePasteNotice->show();
+  m_filePasteNoticeTimeout.start(transferring ? 35000 : 8000);
 }
 
 void MainWindow::toggleLogVisible(bool visible)

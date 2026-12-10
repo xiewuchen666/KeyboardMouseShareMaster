@@ -102,15 +102,19 @@ KeyID IOSXKeyResource::getKeyID(uint8_t c)
     str[1] = 0;
 
     // get current keyboard script
-    AutoTISInputSourceRef isref(nullptr, CFRelease);
-    CFArrayRef langs = nullptr;
-    {
-      std::lock_guard<std::mutex> lock(g_tisMutex);
-      isref = AutoTISInputSourceRef(TISCopyCurrentKeyboardInputSource(), CFRelease);
-      if (isref)
-        langs = (CFArrayRef)TISGetInputSourceProperty(isref.get(), kTISPropertyInputSourceLanguages);
+    CFStringEncoding encoding = kCFStringEncodingInvalidId;
+    withMacInputSources([&] {
+      AutoTISInputSourceRef source(TISCopyCurrentKeyboardInputSource(), CFRelease);
+      if (source) {
+        auto languages = (CFArrayRef)TISGetInputSourceProperty(source.get(), kTISPropertyInputSourceLanguages);
+        if (languages && CFArrayGetCount(languages) > 0) {
+          encoding = CFStringConvertIANACharSetNameToEncoding((CFStringRef)CFArrayGetValueAtIndex(languages, 0));
+        }
+      }
+    });
+    if (encoding == kCFStringEncodingInvalidId) {
+      return kKeyNone;
     }
-    CFStringEncoding encoding = CFStringConvertIANACharSetNameToEncoding((CFStringRef)CFArrayGetValueAtIndex(langs, 0));
     // convert to unicode
     CFStringRef cfString = CFStringCreateWithCStringNoCopy(kCFAllocatorDefault, str, encoding, kCFAllocatorNull);
 

@@ -59,6 +59,10 @@ public:
     m_fatal = b;
   }
   bool isSecureReady() const;
+  SecurityLevel securityLevel() const
+  {
+    return m_securityLevel;
+  }
   void secureConnect();
   void secureAccept();
   int secureRead(void *buffer, int size, int &read);

@@ -52,3 +52,13 @@ create_test(
   SOURCE EventQueueTests.cpp
   WORKING_DIRECTORY "${CMAKE_BINARY_DIR}/src/lib/base"
 )
+
+if(WIN32)
+  create_test(
+    NAME ArchMultithreadWindowsTests
+    DEPENDS arch
+    LIBS base version
+    SOURCE ArchMultithreadWindowsTests.cpp
+    WORKING_DIRECTORY "${CMAKE_BINARY_DIR}/src/lib/base"
+  )
+endif()

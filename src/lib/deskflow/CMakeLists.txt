@@ -34,6 +34,10 @@ add_library(${lib_name} STATIC ${PLATFORM_CODE}
   ClientApp.cpp
   ClientApp.h
   ClipboardTypes.h
+  FileClipboardChannel.cpp
+  FileClipboardChannel.h
+  FileClipboardDesktop.cpp
+  FileClipboardDesktop.h
   Clipboard.cpp
   Clipboard.h
   ClipboardChunk.cpp
@@ -96,7 +100,15 @@ target_link_libraries(${lib_name}
     Qt6::Network
   PRIVATE
     platform
+    Qt6::Gui
 )
+
+if(APPLE)
+  target_sources(${lib_name} PRIVATE FileClipboardDesktopMac.mm)
+elseif(WIN32)
+  target_sources(${lib_name} PRIVATE FileClipboardDesktopWindows.cpp)
+  target_link_libraries(${lib_name} PRIVATE advapi32 ole32 oleaut32 shell32 uuid Wtsapi32)
+endif()
 
 if(UNIX AND NOT APPLE)
   target_link_libraries(${lib_name} PRIVATE server ${LIBXKBREGISTRY_LINK_LIBRARIES})
