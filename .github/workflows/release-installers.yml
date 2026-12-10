@@ -1,0 +1,164 @@
+name: Release installers
+
+on:
+  push:
+    tags:
+      - 'v[0-9]*.[0-9]*.[0-9]*.[0-9]*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-installers-${{ github.ref }}
+
+jobs:
+  windows:
+    name: Windows x64
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.3'
+          arch: win64_msvc2022_64
+          cache: true
+
+      - name: Install OpenSSL and WiX
+        shell: pwsh
+        run: |
+          vcpkg install openssl:x64-windows --classic --vcpkg-root "$env:VCPKG_INSTALLATION_ROOT"
+          $wixDir = Join-Path $env:RUNNER_TEMP 'wix4'
+          dotnet tool install wix --tool-path $wixDir --version 4.0.6
+          foreach ($extension in @('UI', 'Util', 'Firewall')) {
+            & "$wixDir/wix.exe" extension add --global "WixToolset.$extension.wixext/4.0.6"
+          }
+          $wixDir >> $env:GITHUB_PATH
+
+      - name: Build and test
+        shell: pwsh
+        run: |
+          cmake -S . -B build -G Ninja `
+            -DCMAKE_BUILD_TYPE=Release -DBUILD_INSTALLER=ON -DSKIP_BUILD_TESTS=ON `
+            "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" `
+            -DVCPKG_MANIFEST_MODE=OFF -DVCPKG_TARGET_TRIPLET=x64-windows
+          cmake --build build --parallel 4
+          ctest --test-dir build/src/unittests --output-on-failure --no-tests=error
+
+      - name: Package Windows installers
+        shell: pwsh
+        run: |
+          cmake --build build --target package
+          $version = $env:GITHUB_REF_NAME.Substring(1)
+          $msi = "build/keyboard-mouse-share-master-$version-win-x64.msi"
+          ./deploy/windows/build-bundle.ps1 -MsiPath $msi -OutputDir dist
+          Get-Item "dist/KeyboardMouseShareMaster-Setup-$version-x64.exe"
+          Copy-Item $msi dist
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-windows-x64
+          path: dist/
+          if-no-files-found: error
+
+  macos:
+    name: macOS universal
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.11.3'
+          arch: clang_64
+          cache: true
+
+      - name: Build universal OpenSSL
+        env:
+          OPENSSL_VERSION: '3.6.5'
+          OPENSSL_SHA256: a2157c2830efdec3788939b00c9b0638306d3f0bbb76dc4832ee503bb397df98
+        run: |
+          cd "$RUNNER_TEMP"
+          source_dir="openssl-$OPENSSL_VERSION"
+          archive="$source_dir.tar.gz"
+          curl --fail --location --retry 3 --output "$archive" \
+            "https://github.com/openssl/openssl/releases/download/$source_dir/$archive"
+          printf '%s  %s\n' "$OPENSSL_SHA256" "$archive" | shasum -a 256 --check
+          tar -xzf "$archive"
+          for arch in arm64 x86_64; do
+            install -d "openssl-$arch"
+            (
+              cd "openssl-$arch"
+              perl "../$source_dir/Configure" "darwin64-$arch-cc" \
+                -mmacosx-version-min=14.0 no-shared no-tests no-docs
+              make -j3 build_libs
+            )
+          done
+          install -d openssl-universal/{include,lib}
+          cp -R "$source_dir/include/openssl" openssl-universal/include/
+          cp openssl-arm64/include/openssl/*.h openssl-universal/include/openssl/
+          for lib in libssl libcrypto; do
+            lipo -create "openssl-arm64/$lib.a" "openssl-x86_64/$lib.a" -output "openssl-universal/lib/$lib.a"
+          done
+
+      - name: Build and test
+        run: |
+          cmake -S . -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release -DBUILD_OSX_BUNDLE=ON -DBUILD_INSTALLER=ON -DSKIP_BUILD_TESTS=ON \
+            -DCMAKE_OSX_ARCHITECTURES='arm64;x86_64' -DCMAKE_OSX_DEPLOYMENT_TARGET=14.0 \
+            -DOPENSSL_ROOT_DIR="$RUNNER_TEMP/openssl-universal" -DOPENSSL_USE_STATIC_LIBS=ON
+          cmake --build build --parallel 3
+          ctest --test-dir build/src/unittests --output-on-failure --no-tests=error
+
+      - name: Package macOS disk image
+        run: |
+          cmake --build build --target package
+          mkdir dist
+          cp "build/keyboard-mouse-share-master-${GITHUB_REF_NAME#v}-macos-universal.dmg" dist/
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-macos-universal
+          path: dist/
+          if-no-files-found: error
+
+  publish:
+    name: Publish GitHub release
+    needs: [windows, macos]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: release-*
+          merge-multiple: true
+          path: dist
+
+      - name: Publish installers and checksums
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          packages=(
+            "KeyboardMouseShareMaster-Setup-$version-x64.exe"
+            "keyboard-mouse-share-master-$version-win-x64.msi"
+            "keyboard-mouse-share-master-$version-macos-universal.dmg"
+          )
+          sha256sum "${packages[@]}" > SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" "${packages[@]}" SHA256SUMS.txt \
+            --verify-tag --title "键鼠共享大师 $GITHUB_REF_NAME" --generate-notes
